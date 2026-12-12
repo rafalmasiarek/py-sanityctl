@@ -8,10 +8,25 @@ from .assertions import check_json_assertion, check_text_assertion, parse_json_o
 from .models import CheckResult, CheckSpec, RunResult
 
 
+def _clean_pyinstaller_env(env: dict[str, str]) -> dict[str, str]:
+    for var in ("LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH"):
+        orig = env.pop(f"{var}_ORIG", None)
+        if orig is not None:
+            env[var] = orig
+        else:
+            env.pop(var, None)
+    # PyInstaller's own bootloader bookkeeping - never meant for an
+    # arbitrary check command; strips a real hazard if a check happens
+    # to invoke another PyInstaller-frozen binary.
+    for var in [k for k in env if k.startswith("_PYI_")]:
+        del env[var]
+    return env
+
+
 def run_check(spec: CheckSpec, passed_label: str = "PASS", failed_label: str = "FAIL") -> CheckResult:
     start = time.perf_counter()
 
-    env = os.environ.copy()
+    env = _clean_pyinstaller_env(os.environ.copy())
     env.update(spec.env)
 
     proc = subprocess.run(
