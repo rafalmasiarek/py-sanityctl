@@ -112,6 +112,18 @@ jobs:
   release:
     needs: [detect-version, build]
     runs-on: ubuntu-24.04
+    # Job-level permissions replace, not merge with, the workflow-level
+    # ones above - repeating contents/packages here, plus the actions:
+    # write this job alone needs: docker/build-push-action's own
+    # cache-to: type=gha export failed live with "cache write denied:
+    # token has no writable scopes" (the image itself had already
+    # pushed successfully by that point - only the build cache export
+    # and the two steps after it, appending container pull info to the
+    # release notes, were affected).
+    permissions:
+      contents: write
+      packages: write
+      actions: write
     env:
       IMAGE_NAME: sanityctl
       DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
