@@ -1,4 +1,4 @@
-FROM python:3.12-alpine3.20 AS builder
+FROM python:3.12-alpine3.24 AS builder
 
 WORKDIR /app
 
