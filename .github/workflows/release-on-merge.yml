@@ -115,7 +115,6 @@ jobs:
     permissions:
       contents: write
       packages: write
-      actions: write
     env:
       IMAGE_NAME: sanityctl
       DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
@@ -301,8 +300,6 @@ jobs:
           annotations: ${{ steps.meta_ghcr.outputs.annotations }}
           provenance: false
           sbom: false
-          cache-from: type=gha,scope=sanityctl-docker
-          cache-to: type=gha,mode=max,scope=sanityctl-docker
 
       - name: Add container pull info to semver release
         env:
