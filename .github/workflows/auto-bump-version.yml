@@ -1,0 +1,163 @@
+name: Auto Bump Version
+
+on:
+  pull_request:
+    types: [closed]
+    branches: [main]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  bump:
+    # Skip release PRs themselves (already handled by release-on-merge.yml)
+    # and anything that wasn't actually merged (e.g. a closed-without-merge PR).
+    if: >
+      github.event.pull_request.merged == true &&
+      !startsWith(github.event.pull_request.title, 'chore(release): v')
+    runs-on: ubuntu-24.04
+    env:
+      WORKFLOW_PR_TOKEN: ${{ secrets.WORKFLOW_PR_TOKEN }}
+
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version-file: ".python-version"
+
+      - name: Determine last release tag
+        id: last_tag
+        run: |
+          tag="$(git tag --list 'v*' --sort=-v:refname | head -1)"
+          if [ -z "$tag" ]; then
+            tag="$(git rev-list --max-parents=0 HEAD)"
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - name: Decide bump type from Conventional Commits since last release
+        id: bump
+        run: |
+          commits="$(git log "${{ steps.last_tag.outputs.tag }}..HEAD" --pretty=format:'%s%n%b')"
+          bump="none"
+          if printf '%s\n' "$commits" | grep -qE '^[a-z]+(\([^)]+\))?!:|^BREAKING CHANGE:'; then
+            bump="major"
+          elif printf '%s\n' "$commits" | grep -qE '^feat(\([^)]+\))?:'; then
+            bump="minor"
+          elif printf '%s\n' "$commits" | grep -qE '^fix(\([^)]+\))?:'; then
+            bump="patch"
+          fi
+          echo "bump=$bump" >> "$GITHUB_OUTPUT"
+          echo "Detected bump: $bump"
+
+      # chore/docs/refactor/test/style/ci/build-only merges don't release at
+      # all - a release PR for those would just be noise, same reasoning
+      # this repo's other automation (e.g. infra's bump-unpinned-commits)
+      # already applies: automate the toil, never the judgment call of
+      # whether something actually deserves shipping.
+      - name: Compute next version
+        if: steps.bump.outputs.bump != 'none'
+        id: next
+        run: |
+          python - <<'PY' >> "$GITHUB_OUTPUT"
+          import tomllib
+          from pathlib import Path
+
+          data = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))
+          major, minor, patch = (int(p) for p in data["project"]["version"].split("."))
+          bump = "${{ steps.bump.outputs.bump }}"
+          if bump == "major":
+              major, minor, patch = major + 1, 0, 0
+          elif bump == "minor":
+              minor, patch = minor + 1, 0
+          elif bump == "patch":
+              patch += 1
+          print(f"version={major}.{minor}.{patch}")
+          PY
+
+      - name: Bump version in pyproject.toml
+        if: steps.bump.outputs.bump != 'none'
+        run: |
+          ver="${{ steps.next.outputs.version }}"
+          python - <<'PY' "$ver"
+          from pathlib import Path
+          import re
+          import sys
+
+          ver = sys.argv[1]
+          path = Path("pyproject.toml")
+          text = path.read_text(encoding="utf-8")
+          new_text, count = re.subn(
+              r'(?m)^version = "[^"]+"$',
+              f'version = "{ver}"',
+              text,
+              count=1,
+          )
+          if count != 1:
+              raise SystemExit("Failed to update version in pyproject.toml")
+          path.write_text(new_text, encoding="utf-8")
+          print(f"Updated pyproject.toml to version {ver}")
+          PY
+
+      - name: Install project
+        if: steps.bump.outputs.bump != 'none'
+        run: |
+          make install
+
+      - name: Run tests
+        if: steps.bump.outputs.bump != 'none'
+        run: |
+          make test
+
+      - name: Open Pull Request with PAT
+        if: ${{ steps.bump.outputs.bump != 'none' && env.WORKFLOW_PR_TOKEN != '' }}
+        uses: peter-evans/create-pull-request@v8
+        with:
+          token: ${{ secrets.WORKFLOW_PR_TOKEN }}
+          commit-message: "chore(release): v${{ steps.next.outputs.version }}"
+          branch: release/v${{ steps.next.outputs.version }}
+          base: main
+          title: "chore(release): v${{ steps.next.outputs.version }}"
+          body: |
+            Auto-detected **${{ steps.bump.outputs.bump }}** bump from commits since `${{ steps.last_tag.outputs.tag }}`.
+
+            This PR prepares release **v${{ steps.next.outputs.version }}**:
+            - bumps version in `pyproject.toml`
+            - verifies local install
+            - runs tests
+
+            After merge, the release workflow will:
+            - create tag `v${{ steps.next.outputs.version }}`
+            - build `sanityctl-linux-amd64`
+            - build `sanityctl-linux-arm64`
+            - publish semver release assets
+            - update rolling prerelease `latest`
+            - publish container image tags `v${{ steps.next.outputs.version }}` and `latest`
+          labels: |
+            release
+          draft: false
+
+      - name: Open Pull Request with default GITHUB_TOKEN
+        if: ${{ steps.bump.outputs.bump != 'none' && env.WORKFLOW_PR_TOKEN == '' }}
+        uses: peter-evans/create-pull-request@v8
+        with:
+          commit-message: "chore(release): v${{ steps.next.outputs.version }}"
+          branch: release/v${{ steps.next.outputs.version }}
+          base: main
+          title: "chore(release): v${{ steps.next.outputs.version }}"
+          body: |
+            Auto-detected **${{ steps.bump.outputs.bump }}** bump from commits since `${{ steps.last_tag.outputs.tag }}`.
+
+            This PR prepares release **v${{ steps.next.outputs.version }}**:
+            - bumps version in `pyproject.toml`
+            - verifies local install
+            - runs tests
+          labels: |
+            release
+          draft: false

@@ -2,9 +2,15 @@ from __future__ import annotations
 
 import argparse
 import sys
+from importlib.metadata import PackageNotFoundError, version
 from textwrap import dedent
 
 from rich_argparse import RawDescriptionRichHelpFormatter
+
+try:
+    __version__ = version("sanityctl")
+except PackageNotFoundError:
+    __version__ = "0.0.0+unknown"
 
 from .config import load_checks
 from .models import CheckSpec, JsonAssertion, TextAssertion
@@ -69,6 +75,13 @@ def build_parser() -> argparse.ArgumentParser:
             """
         ),
         formatter_class=SanityctlHelpFormatter,
+    )
+
+    parser.add_argument(
+        "--version",
+        action="version",
+        version=f"%(prog)s {__version__}",
+        help="Show the installed sanityctl version and exit.",
     )
 
     subparsers = parser.add_subparsers(

@@ -28,6 +28,9 @@ RUN python -m venv /opt/venv && \
 
 FROM alpine:3.24
 
+ARG SANITYCTL_VERSION=dev
+LABEL org.opencontainers.image.version="${SANITYCTL_VERSION}"
+
 RUN apk add --no-cache \
     libstdc++ \
     ca-certificates
