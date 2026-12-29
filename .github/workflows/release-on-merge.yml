@@ -357,3 +357,4 @@ jobs:
               fi
             } > /tmp/latest-release-notes.txt
             gh release edit latest --notes-file /tmp/latest-release-notes.txt
+          fi
