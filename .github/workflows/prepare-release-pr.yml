@@ -86,7 +86,6 @@ jobs:
           body: |
             This PR prepares release **v${{ inputs.version }}**:
             - bumps version in `pyproject.toml`
-            - bumps `SANITYCTL_VERSION` in `Dockerfile`
             - verifies local install
             - runs tests
 
@@ -112,7 +111,6 @@ jobs:
           body: |
             This PR prepares release **v${{ inputs.version }}**:
             - bumps version in `pyproject.toml`
-            - bumps `SANITYCTL_VERSION` in `Dockerfile`
             - verifies local install
             - runs tests
           labels: |
